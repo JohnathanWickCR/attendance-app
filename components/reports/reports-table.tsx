@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 
 export type ReportSourceRow = {
+  project_id: string;
   project_year: string;
   project_code: string;
   project_name: string;
@@ -95,6 +96,8 @@ export default function ReportsTable({ rows }: Props) {
     const taskMap = new Map<
       string,
       {
+        key: string;
+        project: string;
         task_name: string;
         total_workers: number;
         total_overtime_workers: number;
@@ -102,7 +105,10 @@ export default function ReportsTable({ rows }: Props) {
     >();
 
     for (const row of filteredRows) {
-      const currentTask = taskMap.get(row.task_name) || {
+      const key = JSON.stringify([row.project_id, row.task_name]);
+      const currentTask = taskMap.get(key) || {
+        key,
+        project: [row.project_code, row.project_name, row.project_year].filter(Boolean).join(' · '),
         task_name: row.task_name,
         total_workers: 0,
         total_overtime_workers: 0,
@@ -110,11 +116,11 @@ export default function ReportsTable({ rows }: Props) {
 
       currentTask.total_workers += Number(row.worker_count || 0);
       currentTask.total_overtime_workers += Number(row.overtime_worker_count || 0);
-      taskMap.set(row.task_name, currentTask);
+      taskMap.set(key, currentTask);
     }
 
     return Array.from(taskMap.values()).sort((left, right) =>
-      left.task_name.localeCompare(right.task_name)
+      left.project.localeCompare(right.project, 'vi') || left.task_name.localeCompare(right.task_name)
     );
   }, [filteredRows]);
 
@@ -169,7 +175,6 @@ export default function ReportsTable({ rows }: Props) {
             value={selectedProjectName}
             onChange={(e) => {
               setSelectedProjectName(e.target.value);
-              setSelectedProjectCode('');
               setSelectedTaskName('');
             }}
           >
@@ -199,9 +204,14 @@ export default function ReportsTable({ rows }: Props) {
         </div>
       </div>
 
+      <p className="text-sm text-muted-foreground">
+        {new Set(filteredRows.map((row) => row.project_id)).size} dự án · {filteredRows.length} dòng chấm công
+      </p>
+      <div className="overflow-x-auto">
       <table className="w-full border-collapse text-sm">
         <thead>
           <tr className="border-b bg-muted/50">
+            <th className="px-4 py-2 text-left font-medium">Dự án</th>
             <th className="px-4 py-2 text-left font-medium">Hạng mục</th>
             <th className="px-4 py-2 text-left font-medium">Tổng số công nhân</th>
             <th className="px-4 py-2 text-left font-medium">Tổng số công nhân tăng ca</th>
@@ -209,7 +219,8 @@ export default function ReportsTable({ rows }: Props) {
         </thead>
         <tbody>
           {aggregatedRows.map((row) => (
-            <tr key={row.task_name} className="border-b hover:bg-muted/30 transition">
+            <tr key={row.key} className="border-b hover:bg-muted/30 transition">
+              <td className="px-4 py-2 align-middle">{row.project}</td>
               <td className="px-4 py-2 align-middle">{row.task_name}</td>
               <td className="px-4 py-2 align-middle">{row.total_workers}</td>
               <td className="px-4 py-2 align-middle">{row.total_overtime_workers}</td>
@@ -218,13 +229,14 @@ export default function ReportsTable({ rows }: Props) {
 
           {aggregatedRows.length === 0 ? (
             <tr>
-              <td colSpan={3} className="px-4 py-4 text-center text-muted-foreground">
+              <td colSpan={4} className="px-4 py-4 text-center text-muted-foreground">
                 Không có dữ liệu báo cáo phù hợp bộ lọc.
               </td>
             </tr>
           ) : null}
         </tbody>
       </table>
+      </div>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { readAll } from '@/lib/read-all';
 import { createClient } from '@/lib/supabase/server';
 import AttendanceForm, {
   type AttendanceDuplicateCheckRow,
@@ -17,41 +18,47 @@ export default async function AttendancePage(props: { searchParams: SearchParams
   const searchParams = await props.searchParams;
   const supabase = await createClient();
 
-  const { data: projects, error: projectsError } = await supabase
-    .from('projects')
-    .select('id, project_code, project_name')
-    .order('created_at', { ascending: false });
+  const projects = await readAll((from, to) =>
+    supabase
+      .from('projects')
+      .select('id, project_code, project_name')
+      .order('created_at', { ascending: false })
+      .order('id')
+      .range(from, to)
+  );
 
-  if (projectsError) throw new Error(projectsError.message);
+  const tasks = await readAll((from, to) =>
+    supabase
+      .from('project_tasks')
+      .select('id, project_id, task_name')
+      .order('created_at', { ascending: false })
+      .order('id')
+      .range(from, to)
+  );
 
-  const { data: tasks, error: tasksError } = await supabase
-    .from('project_tasks')
-    .select('id, project_id, task_name')
-    .order('created_at', { ascending: false });
-
-  if (tasksError) throw new Error(tasksError.message);
-
-  const { data: rows, error: rowsError } = await supabase
-    .from('attendance_entries')
-    .select(`
-      id,
-      work_date,
-      regular_hours,
-      overtime_hours,
-      note,
-      project_id,
-      task_id,
-      projects (
-        project_code,
-        project_name
-      ),
-      project_tasks (
-        task_name
-      )
-    `)
-    .order('created_at', { ascending: false });
-
-  if (rowsError) throw new Error(rowsError.message);
+  const rows = await readAll((from, to) =>
+    supabase
+      .from('attendance_entries')
+      .select(`
+        id,
+        work_date,
+        regular_hours,
+        overtime_hours,
+        note,
+        project_id,
+        task_id,
+        projects (
+          project_code,
+          project_name
+        ),
+        project_tasks (
+          task_name
+        )
+      `)
+      .order('created_at', { ascending: false })
+      .order('id')
+      .range(from, to)
+  );
 
   const projectOptions: AttendanceProjectOption[] = (projects || []).map((project) => ({
     id: project.id,

@@ -185,14 +185,19 @@ export default function AttendanceForm({
 
     try {
       setLoading(true);
-      const res = await fetch('/api/attendance', {
+      const save = (confirmDuplicate: boolean) => fetch('/api/attendance', {
         method: editingAttendance ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(
-          editingAttendance ? { id: editingAttendance.id, ...form } : form
+          { ...form, id: editingAttendance?.id, confirmDuplicate }
         ),
       });
 
+      let res = await save(duplicateAttendanceMatches.length > 0);
+      if (res.status === 409) {
+        if (!window.confirm((await res.json()).error)) return;
+        res = await save(true);
+      }
       const data = await res.json();
 
       if (res.ok) {
@@ -203,7 +208,7 @@ export default function AttendanceForm({
         );
         window.location.reload();
       } else {
-        alert(JSON.stringify(data));
+        alert(data.error || JSON.stringify(data));
       }
     } catch (error) {
       alert('Lỗi fetch: ' + String(error));

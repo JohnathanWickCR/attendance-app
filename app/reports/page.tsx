@@ -1,3 +1,4 @@
+import { readAll } from '@/lib/read-all';
 import { createClient } from '@/lib/supabase/server';
 import ReportsTable, { type ReportSourceRow } from '@/components/reports/reports-table';
 import { PageContainer } from '@/components/ui/page-container';
@@ -6,27 +7,27 @@ import { SectionCard } from '@/components/ui/section-card';
 export default async function ReportsPage() {
   const supabase = await createClient();
 
-  const { data: rows, error } = await supabase
-    .from('attendance_entries')
-    .select(`
-      id,
-      regular_hours,
-      overtime_hours,
-      projects (
+  const rows = await readAll((from, to) =>
+    supabase
+      .from('attendance_entries')
+      .select(`
         id,
-        project_code,
-        project_name,
-        description
-      ),
-      project_tasks (
-        id,
-        task_name
-      )
-    `);
-
-  if (error) {
-    throw new Error(error.message);
-  }
+        regular_hours,
+        overtime_hours,
+        projects (
+          id,
+          project_code,
+          project_name,
+          description
+        ),
+        project_tasks (
+          id,
+          task_name
+        )
+      `)
+      .order('id')
+      .range(from, to)
+  );
 
   const reportRows: ReportSourceRow[] = [];
 
@@ -37,6 +38,7 @@ export default async function ReportsPage() {
     if (!project || !task) continue;
 
     reportRows.push({
+      project_id: project.id,
       project_year: project.description?.trim() ?? '',
       project_code: project.project_code,
       project_name: project.project_name,

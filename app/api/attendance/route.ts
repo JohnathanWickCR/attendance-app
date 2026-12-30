@@ -11,6 +11,34 @@ const attendanceSchema = z.object({
   note: z.string().optional(),
 });
 
+async function validateEntry(
+  db: Awaited<ReturnType<typeof createMutationClient>>,
+  entry: z.infer<typeof attendanceSchema> & { id?: string },
+  confirmed: boolean
+) {
+  const [project, task] = await Promise.all([
+    db.from('projects').select('project_code').eq('id', entry.project_id).maybeSingle(),
+    db.from('project_tasks').select('projects(project_code)').eq('id', entry.task_id).maybeSingle(),
+  ]);
+  if (project.error || task.error) throw project.error || task.error;
+  const owner = task.data?.projects;
+  const code = (Array.isArray(owner) ? owner[0] : owner)?.project_code;
+  if (!code || code !== project.data?.project_code) {
+    return NextResponse.json({ error: 'Hạng mục không thuộc mã dự án đã chọn' }, { status: 400 });
+  }
+  if (!confirmed) {
+    let query = db.from('attendance_entries').select('id')
+      .eq('work_date', entry.work_date).eq('project_id', entry.project_id)
+      .eq('task_id', entry.task_id);
+    if (entry.id) query = query.neq('id', entry.id);
+    const { data, error } = await query.limit(1);
+    if (error) throw error;
+    if (data.length) {
+      return NextResponse.json({ error: 'Đã có chấm công cho hạng mục này trong ngày. Bạn có muốn tiếp tục?' }, { status: 409 });
+    }
+  }
+}
+
 async function resolveLegacyWorkerId() {
   const supabase = await createMutationClient();
 
@@ -66,6 +94,8 @@ export async function POST(request: Request) {
     const body = await request.json();
     const parsed = attendanceSchema.parse(body);
     const supabase = await createMutationClient();
+    const issue = await validateEntry(supabase, parsed, body.confirmDuplicate === true);
+    if (issue) return issue;
     const workerId = await resolveLegacyWorkerId();
 
     const { data, error } = await supabase
@@ -158,6 +188,8 @@ export async function PATCH(request: Request) {
 
     const parsed = attendanceSchema.parse(body);
     const supabase = await createMutationClient();
+    const issue = await validateEntry(supabase, parsed, body.confirmDuplicate === true);
+    if (issue) return issue;
     const workerId = await resolveLegacyWorkerId();
 
     const { data, error } = await supabase
